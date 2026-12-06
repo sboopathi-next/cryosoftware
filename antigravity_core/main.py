@@ -19,6 +19,7 @@ from engine.english_daily import run_english_daily_loop
 from engine.git_watcher import run_git_watcher
 from engine.semester_enforcer import run_semester_enforcer_loop, init_semester_tables
 from engine.canvas_reminder import run_canvas_reminder_loop
+from engine.gmail_bank_sync import run_gmail_bank_sync_loop
 from api.server import app
 
 ACTIVITY_LOG_PATH = r"c:\Users\sboopathi\projects\CryoSoftWare\antigravity_core\data\activity_log.md"
@@ -162,6 +163,14 @@ def main():
         daemon=True
     )
 
+    # Spawn Gmail HDFC Bank auto-sync thread (polls every 5 min, no Pub/Sub needed)
+    gmail_sync_thread = threading.Thread(
+        target=run_gmail_bank_sync_loop,
+        args=(stop_event,),
+        name="GmailBankSyncThread",
+        daemon=True
+    )
+
     leetcode_thread.start()
     git_thread.start()
     activity_thread.start()
@@ -169,6 +178,7 @@ def main():
     english_thread.start()
     semester_thread.start()
     canvas_reminder_thread.start()
+    gmail_sync_thread.start()
     
     print("[Master Control] Background worker threads spawned successfully.")
     

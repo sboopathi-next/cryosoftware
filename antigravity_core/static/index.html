@@ -100,7 +100,7 @@
 </header>
 
 <!-- Main Dashboard Container with Responsive Grid Layout -->
-<main class="px-4 pr-16 md:pr-4 pt-4 max-w-md md:max-w-5xl lg:max-w-6xl mx-auto relative">
+<main class="px-4 pt-4 max-w-md md:max-w-5xl lg:max-w-6xl mx-auto relative">
   <!-- Responsive 12-Column Grid (Single column on mobile, 12-col on desktop) -->
   <div class="space-y-4 md:space-y-0 md:grid md:grid-cols-12 md:gap-6 items-start">
 
@@ -468,7 +468,8 @@
 </main>
 
 <!-- Smart Floating Side Dock for Energy Management & Quick Nav -->
-<aside class="fixed right-2 top-24 z-50 flex items-center select-none" data-purpose="smart-sidebar-dock">
+<!-- Smart Floating Side Dock: hidden per user request (was overlapping content) -->
+<aside class="hidden fixed right-2 top-24 z-50 flex items-center select-none" data-purpose="smart-sidebar-dock">
   <div class="sidebar-blur rounded-2xl border border-slate-700/60 shadow-2xl p-2 flex flex-col items-center gap-2.5 w-12 py-3 transition-all duration-200" id="dock-container">
     <!-- Dynamic Custom App Icons Container -->
     <div id="dock-custom-shortcuts" class="flex flex-col items-center gap-2"></div>

@@ -476,7 +476,11 @@
   }
 
   // ─── 7. Dock & Modal Visibility Handlers ─────────────────────────────────
+  // Floating APPS/SETTINGS pill disabled per user request (was drifting over
+  // page content). openAppDrawer()/openLauncherSettings() still work if wired
+  // up from another control later — just nothing floats on-screen anymore.
   function setupDockButton() {
+    return;
     // Inject Launcher Quick Bar if not exists on mobile view
     let mobileNav = document.getElementById('mobile-bottom-dock');
     if (!mobileNav) {

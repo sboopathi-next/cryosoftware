@@ -97,9 +97,11 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 from routers.finance_router import router as finance_router
 from routers.bank_sync_router import router as bank_sync_router
+from routers.gmail_sync_router import router as gmail_sync_router
 from routers.energy_router import router as energy_router
 app.include_router(finance_router)
 app.include_router(bank_sync_router)
+app.include_router(gmail_sync_router)
 app.include_router(energy_router)
 
 # ─── TWA / PWA Support Routes ─────────────────────────────────────────────────

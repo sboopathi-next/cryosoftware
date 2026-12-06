@@ -422,6 +422,22 @@ html, body {
           </div>
         </div>
 
+        <!-- GMAIL HDFC AUTO-SYNC CARD -->
+        <div class="card" style="margin-bottom:16px; border:1px solid rgba(245,158,11,0.3); background:rgba(245,158,11,0.05);">
+          <div class="card-title flex-between">
+            <span><i class="fa-solid fa-envelope-circle-check" style="color:var(--amber)"></i> Gmail HDFC Auto-Sync</span>
+            <span class="nav-badge" id="gmail-sync-badge" style="background:rgba(100,116,139,0.2);color:#94a3b8;border-color:rgba(100,116,139,0.3)">CHECKING…</span>
+          </div>
+          <div style="font-size:11.5px; color:var(--text2); margin-bottom:10px;">
+            Auto-logs HDFC InstaAlert emails (debit/credit) as they arrive — polls Gmail every 5 min, no paid automation tools needed.
+          </div>
+          <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:10px;">
+            <button class="btn btn-secondary btn-sm" onclick="gmailSyncNow()"><i class="fa-solid fa-rotate"></i> Sync Now</button>
+            <span style="font-size:10.5px; color:var(--text3);" id="gmail-last-synced">Last synced: —</span>
+          </div>
+          <div id="gmail-review-queue"></div>
+        </div>
+
         <!-- RECENT EXPENSES TABLE -->
         <div class="card">
           <div class="card-title"><i class="fa-solid fa-list" style="color:var(--cyan)"></i> Recent Expense Entries</div>
@@ -1118,6 +1134,95 @@ async function connectAASandbox() {
   }
 }
 
+// ── Gmail HDFC Auto-Sync ─────────────────────────────────────────────────
+async function loadGmailSyncStatus() {
+  const badge = document.getElementById('gmail-sync-badge');
+  const lastSyncedEl = document.getElementById('gmail-last-synced');
+  try {
+    const r = await apiFetch('/api/finance/gmail/status');
+    const d = await r.json();
+    if (d.connected) {
+      badge.textContent = d.pending_review > 0 ? `${d.pending_review} TO REVIEW` : 'CONNECTED';
+      badge.style.background = d.pending_review > 0 ? 'rgba(245,158,11,0.2)' : 'rgba(16,185,129,0.2)';
+      badge.style.color = d.pending_review > 0 ? '#f59e0b' : '#10b981';
+      badge.style.borderColor = d.pending_review > 0 ? 'rgba(245,158,11,0.3)' : 'rgba(16,185,129,0.3)';
+    } else {
+      badge.textContent = 'NOT CONNECTED';
+      badge.style.background = 'rgba(239,68,68,0.2)';
+      badge.style.color = '#ef4444';
+      badge.style.borderColor = 'rgba(239,68,68,0.3)';
+    }
+    lastSyncedEl.textContent = d.last_synced_at
+      ? `Last synced: ${new Date(d.last_synced_at).toLocaleString()} · ${d.total_logged} logged`
+      : (d.connection_error ? `Not set up yet: ${d.connection_error}` : 'Last synced: never');
+  } catch(e) {
+    badge.textContent = 'ERROR';
+  }
+  try {
+    const rq = await apiFetch('/api/finance/gmail/review_queue');
+    const qd = await rq.json();
+    renderGmailReviewQueue(qd.items || []);
+  } catch(e) {
+    renderGmailReviewQueue([]);
+  }
+}
+
+function renderGmailReviewQueue(items) {
+  const el = document.getElementById('gmail-review-queue');
+  if (!items || !items.length) { el.innerHTML = ''; return; }
+  const CATS = ['Needs','House','Loan','Debt','Food','Transport','Health','Lifestyle','Education','Savings'];
+  el.innerHTML = `<div style="font-size:11px; color:var(--amber); margin:8px 0 6px;">⚠️ Payees needing a category (asked once, remembered forever):</div>` +
+    items.map(it => `
+      <div style="display:flex; align-items:center; gap:8px; padding:6px 0; border-top:1px solid var(--border); font-size:11px;">
+        <span style="flex:1; color:var(--text2);">${it.payee || 'Unknown'} <span style="color:var(--text3);">₹${(it.amount||0).toLocaleString()}</span></span>
+        <select id="gmail-cat-${it.gmail_message_id}" style="font-size:11px; padding:2px 4px; background:var(--bg2); color:var(--text1); border:1px solid var(--border); border-radius:6px;">
+          ${CATS.map(c => `<option value="${c}" ${c===it.category?'selected':''}>${c}</option>`).join('')}
+        </select>
+        <button class="btn btn-secondary btn-sm" style="padding:3px 8px;" onclick="gmailConfirmReview('${it.gmail_message_id}')">Confirm</button>
+      </div>
+    `).join('');
+}
+
+async function gmailSyncNow() {
+  const badge = document.getElementById('gmail-sync-badge');
+  badge.textContent = 'SYNCING…';
+  try {
+    const r = await apiFetch('/api/finance/gmail/sync_now', { method: 'POST' });
+    const d = await r.json();
+    if (d.status === 'success') {
+      toast(`Checked ${d.checked} email(s) · ${d.logged_debit} debit · ${d.logged_credit} credit logged`, 'ok');
+      loadFinanceSummary();
+    } else {
+      toast(d.message || 'Gmail sync not configured yet', 'err');
+    }
+  } catch(e) {
+    toast('Gmail sync failed', 'err');
+  }
+  loadGmailSyncStatus();
+}
+
+async function gmailConfirmReview(gmailMessageId) {
+  const category = document.getElementById(`gmail-cat-${gmailMessageId}`).value;
+  try {
+    const r = await apiFetch('/api/finance/gmail/review/confirm', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ gmail_message_id: gmailMessageId, category })
+    });
+    const d = await r.json();
+    if (r.ok) {
+      toast(`Saved — "${d.payee}" will always use ${d.category} from now on`, 'ok');
+      loadFinanceSummary();
+    } else {
+      toast(d.detail || 'Failed to save category', 'err');
+    }
+  } catch(e) {
+    toast('Failed to save category', 'err');
+  }
+  loadGmailSyncStatus();
+}
+
+
 async function submitExpenseForm() {
   const submitBtn = document.querySelector('#expense-modal .btn-primary');
   if (submitBtn && submitBtn.disabled) return;
@@ -1320,6 +1425,7 @@ async function sendChatMessage() {
 }
 
 loadFinanceSummary();
+loadGmailSyncStatus();
 </script>
 </body>
 </html>
