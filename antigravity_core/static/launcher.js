@@ -518,12 +518,23 @@
   // Keeps the floating dock from overlapping whatever bottom nav the page already renders
   function positionDockAboveFooterNav(dockEl) {
     const existingNav = document.querySelector('[data-purpose="mobile-bottom-navigation"]') || document.querySelector('.mobile-bottom-nav');
-    let clearance = existingNav ? existingNav.getBoundingClientRect().height : 0;
+    const navHeight = existingNav ? existingNav.getBoundingClientRect().height : 0;
     // A nav that hasn't finished laying out yet (0) or something clearly broken
     // (taller than half the screen) would push the dock to a nonsense position —
     // fall back to a safe default instead of trusting the raw measurement.
-    if (!clearance || clearance > window.innerHeight * 0.5) clearance = 56;
+    const navVisible = navHeight > 0 && navHeight <= window.innerHeight * 0.5;
+    const clearance = navVisible ? navHeight : 56;
     dockEl.style.bottom = `calc(${clearance}px + env(safe-area-inset-bottom, 0px) + 10px)`;
+
+    // The page's own bottom padding (Tailwind pb-24) only reserves room for the
+    // footer nav — it doesn't know this dock floats *above* that nav too, which
+    // is what let the dock drift over real page content. Reserve the dock's own
+    // height as well, but only on mobile layouts where the footer nav is real
+    // (desktop's nav is display:none => navHeight 0, so this leaves it alone).
+    if (navVisible) {
+      const dockHeight = dockEl.getBoundingClientRect().height || 40;
+      document.body.style.paddingBottom = `calc(${clearance}px + ${dockHeight}px + env(safe-area-inset-bottom, 0px) + 24px)`;
+    }
   }
 
   function openAppDrawer() {

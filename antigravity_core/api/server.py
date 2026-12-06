@@ -596,7 +596,7 @@ def get_work_tracker_page():
 
 def check_and_update_streak(state: dict) -> dict:
     """
-    Checks if ALL 7 daily accountability targets (Study, LeetCode, Gym, English, Reading, NoPMO, Cooking) are completed.
+    Checks if ALL 6 daily accountability targets (Study, LeetCode, Gym, English, Reading, NoPMO) are completed.
     If so, immediately increments streak_days by +1 for today,
     awards +100 Bonus XP and +35% Cognitive Energy!
     """
@@ -608,8 +608,7 @@ def check_and_update_streak(state: dict) -> dict:
         bool(state.get("gym_completed", 0)),
         bool(state.get("english_completed", 0)),
         bool(state.get("reading_completed", 0)),
-        bool(state.get("nopmo_completed", 0)),
-        bool(state.get("cooking_completed", 0))
+        bool(state.get("nopmo_completed", 0))
     ]
     if all(all_accountability_targets) and state.get("streak_last_incremented") != today_str:
         current_streak = max(35, state.get("streak_days", 35))
@@ -618,7 +617,7 @@ def check_and_update_streak(state: dict) -> dict:
         state["energy"] = min(100.0, state.get("energy", 100.0) + 35.0)
         from engine.database import add_xp, log_activity_file
         add_xp(100)
-        log_activity_file("Daily Accountability 100% Mastery", f"ALL 7 accountability targets (Study, LeetCode, Gym, English, Reading, NoPMO, Cooking) finished for {today_str}! Streak incremented to {state['streak_days']} days. +100 XP Mastery Bonus!")
+        log_activity_file("Daily Accountability 100% Mastery", f"ALL 6 accountability targets (Study, LeetCode, Gym, English, Reading, NoPMO) finished for {today_str}! Streak incremented to {state['streak_days']} days. +100 XP Mastery Bonus!")
         save_state(state)
     return state
 

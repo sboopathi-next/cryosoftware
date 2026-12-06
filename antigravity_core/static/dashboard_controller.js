@@ -104,7 +104,7 @@
     }
   }
 
-  // ─── 1b. Semester Subject-of-the-Day (Task 10 + Active Quest banner) ──────
+  // ─── 1b. Semester Subject-of-the-Day (Task 9 + Active Quest banner) ───────
   async function loadSemesterTask() {
     try {
       const r = await fetch('/api/semester/today');
@@ -114,12 +114,12 @@
       const clockText = d.is_weekend ? 'WEEKEND' : `${d.hours_remaining}H ${d.mins_remaining}M`;
 
       const lbl = $('semester-task-lbl');
-      if (lbl) lbl.textContent = `10. ${emoji} ${d.course_name}`;
+      if (lbl) lbl.textContent = `9. ${emoji} ${d.course_name}`;
 
       const meta = $('semester-task-meta');
       if (meta) meta.textContent = d.is_weekend
         ? '🏖️ Weekend — DSA & System Audit mode'
-        : `Canvas: Videos + Quiz before 23:59 (+150 XP) · ${clockText} left`;
+        : `Complete daily checklist before 23:59 (+150 XP) · ${clockText} left`;
 
       const questTitle = $('active-quest-title');
       if (questTitle) questTitle.textContent = `${emoji} ${d.course_name} — Week ${d.week_number}/12`;
@@ -134,7 +134,7 @@
     }
   }
 
-  // Breaks "Task 10" into its real 4-8 sub-items (videos + quiz/assignment) so
+  // Breaks "Task 9" into its real 4-8 sub-items (videos + quiz/assignment) so
   // it stops feeling like one giant unfinishable blob.
   const SUBTASK_TYPE_ICON = {
     Video: 'fa-circle-play', Page: 'fa-circle-play',
@@ -147,7 +147,7 @@
     return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
 
-  // Task 10 sub-items are read-only when auto-synced from real Canvas/LeetCode
+  // Task 9 sub-items are read-only when auto-synced from real Canvas/LeetCode
   // completion, but NBHM has no external source — those 3 items are the user's
   // own self-reported checklist, so they're rendered as clickable checkboxes.
   async function loadSemesterSubtasks() {
@@ -182,7 +182,7 @@
       }
 
       // All items already done? Settle today's audit now instead of leaving the
-      // Task 10 checkbox (and its XP) stuck behind the 23:30 nightly cron.
+      // Task 9 checkbox (and its XP) stuck behind the 23:30 nightly cron.
       if (items.every(it => it.completed) && !_semesterAutoAuditTried) {
         _semesterAutoAuditTried = true;
         try {
@@ -328,7 +328,6 @@
     updateChecklistItem('chk-leetcode', data.leetcode_completed);
     updateChecklistItem('chk-gym', data.gym_completed);
     updateChecklistItem('chk-english', data.english_completed);
-    updateChecklistItem('chk-cooking', data.cooking_completed);
     updateChecklistItem('chk-nopmo', data.nopmo_completed);
     updateChecklistItem('chk-reading', data.reading_completed, data.reading_book !== 'None' ? `Book: ${data.reading_book}` : null);
     updateChecklistItem('chk-fit', data.health_completed || data.walk_completed);
@@ -498,30 +497,7 @@
       window.location.href = '/english';
     });
 
-    // 5. Cooking / Meal Prep
-    $('chk-cooking')?.addEventListener('click', async () => {
-      triggerTaskFeedback('completion');
-      const nextVal = !(currentStats && currentStats.cooking_completed);
-      updateChecklistItem('chk-cooking', nextVal);
-      if (currentStats) currentStats.cooking_completed = nextVal;
-      try {
-        const r = await fetch('/api/tasks/checklist/toggle', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ task_key: 'cooking_completed', value: nextVal })
-        });
-        const d = await r.json();
-        if (r.ok) {
-          notify(d.message || (nextVal ? 'Meal prep logged! +10 XP' : 'Meal prep unmarked'), 'ok');
-        } else {
-          updateChecklistItem('chk-cooking', !nextVal);
-        }
-        hydrateTelemetry();
-      } catch (e) {
-        updateChecklistItem('chk-cooking', !nextVal);
-        notify('Error toggling meal prep', 'err');
-      }
-    });
+    // 5. Cooking / Meal Prep task retired — removed.
 
     // 6. NoPMO Discipline
     $('chk-nopmo')?.addEventListener('click', async () => {
