@@ -147,8 +147,9 @@
     return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
 
-  // Read-only: Task 10 is auto-synced/audited from real Canvas completion,
-  // so sub-tasks reflect Canvas's own progress and can't be manually faked.
+  // Task 10 sub-items are read-only when auto-synced from real Canvas/LeetCode
+  // completion, but NBHM has no external source — those 3 items are the user's
+  // own self-reported checklist, so they're rendered as clickable checkboxes.
   async function loadSemesterSubtasks() {
     const box = $('semester-subtasks');
     if (!box) return;
@@ -158,12 +159,14 @@
       const d = await r.json();
       const items = d.items || [];
       if (!items.length) { box.innerHTML = ''; return; }
+      const selfReported = d.source === 'nbhm_log';
 
-      box.innerHTML = items.map(it => {
+      box.innerHTML = items.map((it, idx) => {
         const icon = SUBTASK_TYPE_ICON[it.type] || 'fa-circle-play';
         const title = _escHtml(it.title);
+        const clickAttr = selfReported ? ` data-nbhm-idx="${idx + 1}" role="button"` : '';
         return `
-          <div class="flex items-center gap-2 text-[10px] font-mono ${it.completed ? 'text-emerald-400' : 'text-slate-400'}">
+          <div class="flex items-center gap-2 text-[10px] font-mono ${it.completed ? 'text-emerald-400' : 'text-slate-400'}${selfReported ? ' cursor-pointer' : ''}"${clickAttr}>
             <div class="w-3.5 h-3.5 rounded border flex items-center justify-center shrink-0 ${it.completed ? 'bg-emerald-600 border-emerald-500' : 'border-slate-600 bg-slate-900/50'}">
               <i class="fa-solid fa-check text-[7px] ${it.completed ? 'text-white' : 'opacity-0'}"></i>
             </div>
@@ -172,14 +175,22 @@
           </div>`;
       }).join('');
 
+      if (selfReported) {
+        box.querySelectorAll('[data-nbhm-idx]').forEach(el => {
+          el.addEventListener('click', () => toggleNbhmItem(Number(el.dataset.nbhmIdx)));
+        });
+      }
+
       // All items already done? Settle today's audit now instead of leaving the
       // Task 10 checkbox (and its XP) stuck behind the 23:30 nightly cron.
       if (items.every(it => it.completed) && !_semesterAutoAuditTried) {
         _semesterAutoAuditTried = true;
         try {
-          // Force-refresh the local Canvas completion cache first — the audit reads
-          // from that cache, not live Canvas, so a stale cache could misfire a PENALIZED result.
-          await fetch('/api/canvas/sync');
+          if (!selfReported) {
+            // Force-refresh the local Canvas completion cache first — the audit reads
+            // from that cache, not live Canvas, so a stale cache could misfire a PENALIZED result.
+            await fetch('/api/canvas/sync');
+          }
           // Use force=true so that a previous PENALIZED result (from an earlier
           // audit when subtasks weren't yet done) gets re-evaluated now that
           // all subtasks are genuinely complete.
@@ -195,6 +206,21 @@
       }
     } catch (e) {
       console.warn('[Semester Subtasks Warning]', e);
+    }
+  }
+
+  // Toggle one of NBHM's 3 self-reported checklist items for today, then re-render.
+  async function toggleNbhmItem(itemIndex) {
+    try {
+      _semesterAutoAuditTried = false;
+      await fetch('/api/semester/nbhm/toggle', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ item_index: itemIndex })
+      });
+      await loadSemesterSubtasks();
+    } catch (e) {
+      console.warn('[NBHM Toggle Warning]', e);
     }
   }
 

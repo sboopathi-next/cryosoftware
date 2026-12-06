@@ -3974,6 +3974,9 @@ class WeeklyProgressPayload(BaseModel):
     notes:           Optional[str] = ""
     status:          Optional[str] = "IN_PROGRESS"
 
+class NBHMTogglePayload(BaseModel):
+    item_index: int
+
 
 @app.get("/semester")
 def semester_page():
@@ -4042,12 +4045,20 @@ def api_semester_today_subtasks():
     this cache instead of re-querying Canvas. completed reflects Canvas's
     real per-item progress — Task 10 is auto-synced/audited, so this is
     read-only, never manually toggleable.
+
+    NBHM practice (no Canvas backing) skips the cache entirely — its items
+    come from a cheap local DB read and must reflect toggles immediately.
     """
     try:
         from engine.semester_enforcer import get_today_course_subtasks, get_today_target
         from engine.database import get_cached_json, set_cached_json
 
         today = get_today_target()
+        if today["course_code"] == "NBHM":
+            result = get_today_course_subtasks()
+            result["cached"] = False
+            return result
+
         cache_key = f"semester_subtasks_{today['date']}_{today['course_code']}_wk{today['week_number']}"
 
         cached = get_cached_json(cache_key, max_age_seconds=900)
@@ -4070,6 +4081,18 @@ def api_semester_audit(force: bool = True):
         from engine.semester_enforcer import run_daily_audit
         result = run_daily_audit(force=force)
         return result
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/semester/nbhm/toggle")
+def api_semester_nbhm_toggle(payload: NBHMTogglePayload, _: bool = Depends(verify_token)):
+    """Toggle one of today's 3 self-reported NBHM practice checklist items."""
+    try:
+        from engine.semester_enforcer import toggle_nbhm_item, get_today_target
+        today = get_today_target()["date"]
+        log = toggle_nbhm_item(today, payload.item_index)
+        return {"date": today, **log}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 

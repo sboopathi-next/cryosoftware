@@ -10,13 +10,16 @@ DB Pattern: Follows canvas_sync.py / database.py exactly.
   - Serverless (Vercel):         Neon PostgreSQL via DATABASE_URL
 
 Academic Rotation (Mon–Fri):
-  Mon → Machine Learning       (OLMDS603)
-  Tue → Multivariate Analysis  (OLMDS602)
-  Wed → Financial Analytics    (OLMDS607)
-  Thu → Big Data Analytics     (OLMDS601)
-  Fri → Programming in Java    (OLMDS604)
+  Mon → NBHM Course Practice — Linear Algebra
+  Tue → NBHM Course Practice — Real Analysis
+  Wed → NBHM Course Practice — Abstract Algebra
+  Thu → NBHM Course Practice — Topology
+  Fri → NBHM Course Practice — Complex Analysis & ODE
   Sat → DSA & LeetCode Sprint  (Core Engine)
   Sun → System Audit & Buffer  (Mind OS)
+
+  (3rd semester MSc courses OLMDS601/602/603/604/607 completed — retired from
+   the active rotation. Their historical rows are kept, never deleted.)
 """
 
 import os
@@ -59,24 +62,38 @@ except ImportError:
 SEMESTER_START_DATE = datetime.date(2026, 8, 24)   # Monday — shifted +2 weeks (2026-09-21) so current week reads 5, not 7, to allow catching up on old weeks
 SEMESTER_WEEKS      = 12
 
+# 3rd semester (OLMDS601/602/603/604/607) is complete. Their historical rows
+# stay in daily_academic_cadence / semester_course_stats / semester_weekly_progress
+# forever (never deleted) — they're simply no longer part of the active
+# rotation below, so they stop appearing anywhere in the UI.
+
+# Daily focus-area rotation for NBHM (PhD scholarship test) practice, Mon-Fri.
+NBHM_TOPICS = {
+    0: "Linear Algebra",
+    1: "Real Analysis",
+    2: "Abstract Algebra (Groups & Rings)",
+    3: "Topology",
+    4: "Complex Analysis & ODE",
+}
+
 # 5-Day Rotating Course Schedule (weekday 0=Mon ... 4=Fri)
 CADENCE_SCHEDULE = {
-    0: {"code": "OLMDS603", "name": "Machine Learning",          "emoji": "🤖", "color": "#7c3aed", "stat": "int"},
-    1: {"code": "OLMDS602", "name": "Multivariate Data Analysis","emoji": "📊", "color": "#0891b2", "stat": "int"},
-    2: {"code": "OLMDS607", "name": "Financial Data Analytics",  "emoji": "💹", "color": "#059669", "stat": "int"},
-    3: {"code": "OLMDS601", "name": "Big Data Analytics",        "emoji": "🗄️", "color": "#d97706", "stat": "agi"},
-    4: {"code": "OLMDS604", "name": "Programming in Java",       "emoji": "☕", "color": "#dc2626", "stat": "agi"},
+    0: {"code": "NBHM", "name": "NBHM Course Practice", "emoji": "🧮", "color": "#6d28d9", "stat": "int"},
+    1: {"code": "NBHM", "name": "NBHM Course Practice", "emoji": "🧮", "color": "#6d28d9", "stat": "int"},
+    2: {"code": "NBHM", "name": "NBHM Course Practice", "emoji": "🧮", "color": "#6d28d9", "stat": "int"},
+    3: {"code": "NBHM", "name": "NBHM Course Practice", "emoji": "🧮", "color": "#6d28d9", "stat": "int"},
+    4: {"code": "NBHM", "name": "NBHM Course Practice", "emoji": "🧮", "color": "#6d28d9", "stat": "int"},
     5: {"code": "DSA_LEETCODE", "name": "DSA & LeetCode Sprint", "emoji": "⚡", "color": "#f59e0b", "stat": "agi"},
     6: {"code": "MIND_OS",  "name": "System Audit & Buffer",     "emoji": "🧘", "color": "#8b5cf6", "stat": "wil"},
 }
 
 ALL_COURSES = [
-    {"code": "OLMDS603", "name": "Machine Learning",           "emoji": "🤖", "color": "#7c3aed", "total_weeks": 12},
-    {"code": "OLMDS602", "name": "Multivariate Data Analysis", "emoji": "📊", "color": "#0891b2", "total_weeks": 12},
-    {"code": "OLMDS607", "name": "Financial Data Analytics",   "emoji": "💹", "color": "#059669", "total_weeks": 12},
-    {"code": "OLMDS601", "name": "Big Data Analytics",         "emoji": "🗄️", "color": "#d97706", "total_weeks": 12},
-    {"code": "OLMDS604", "name": "Programming in Java",        "emoji": "☕", "color": "#dc2626", "total_weeks": 12},
+    {"code": "NBHM", "name": "NBHM Course Practice", "emoji": "🧮", "color": "#6d28d9", "total_weeks": 12},
 ]
+
+# Codes still active in the rotation — used to hide retired courses (e.g. the
+# finished 3rd-sem OLMDS* ones) from dashboard views without deleting their rows.
+ACTIVE_COURSE_CODES = tuple(c["code"] for c in ALL_COURSES)
 
 XP_ON_TIME_BONUS    = 150
 XP_MISSED_PENALTY   = 150
@@ -174,6 +191,16 @@ def _init_sqlite_tables():
         )
     """)
 
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS nbhm_practice_log (
+            log_date   TEXT PRIMARY KEY,
+            item_1     INTEGER DEFAULT 0,
+            item_2     INTEGER DEFAULT 0,
+            item_3     INTEGER DEFAULT 0,
+            updated_at TEXT
+        )
+    """)
+
     for c in ALL_COURSES:
         cursor.execute("""
             INSERT OR IGNORE INTO semester_course_stats
@@ -247,6 +274,16 @@ def _init_neon_tables():
             )
         """)
 
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS pg_nbhm_practice_log (
+                log_date   TEXT PRIMARY KEY,
+                item_1     INTEGER DEFAULT 0,
+                item_2     INTEGER DEFAULT 0,
+                item_3     INTEGER DEFAULT 0,
+                updated_at TIMESTAMP DEFAULT NOW()
+            )
+        """)
+
         # Ensure Canvas completed items table exists (needed for semester audit)
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS pg_canvas_completed_items (
@@ -294,6 +331,68 @@ def _now_ist() -> datetime.datetime:
 
 def _today_ist() -> datetime.date:
     return _now_ist().date()
+
+
+# ── NBHM Practice Log (self-reported checklist, replaces Canvas tracking) ────────
+# NBHM has no Canvas course, so its 3 daily subtasks are user-ticked instead of
+# auto-synced. Stored per-day so the nightly audit has a real signal to check
+# (mirrors how DSA_LEETCODE uses has_solved_leetcode_today() as its real signal).
+
+def get_nbhm_log(log_date: str) -> dict:
+    """Return {'item_1':bool,'item_2':bool,'item_3':bool} for the given date."""
+    default = {"item_1": False, "item_2": False, "item_3": False}
+    try:
+        if IS_SERVERLESS and DATABASE_URL:
+            conn = _get_neon_conn()
+            cursor = conn.cursor()
+            cursor.execute(
+                "SELECT item_1, item_2, item_3 FROM pg_nbhm_practice_log WHERE log_date = %s",
+                (log_date,)
+            )
+            row = cursor.fetchone()
+            cursor.close(); conn.close()
+        else:
+            conn = _get_sqlite_conn()
+            row = conn.execute(
+                "SELECT item_1, item_2, item_3 FROM nbhm_practice_log WHERE log_date = ?",
+                (log_date,)
+            ).fetchone()
+            conn.close()
+        if row:
+            return {"item_1": bool(row[0]), "item_2": bool(row[1]), "item_3": bool(row[2])}
+    except Exception as e:
+        print(f"[NBHM Log] read error: {e}")
+    return default
+
+
+def toggle_nbhm_item(log_date: str, item_index: int) -> dict:
+    """Flip item_<item_index> (1-3) for log_date and return the updated log."""
+    if item_index not in (1, 2, 3):
+        raise ValueError("item_index must be 1, 2 or 3")
+    col = f"item_{item_index}"
+    current = get_nbhm_log(log_date)
+    new_val = 0 if current[col] else 1
+    now_ts  = _now_ist().strftime("%Y-%m-%d %H:%M:%S")
+
+    if IS_SERVERLESS and DATABASE_URL:
+        conn = _get_neon_conn()
+        cursor = conn.cursor()
+        cursor.execute(f"""
+            INSERT INTO pg_nbhm_practice_log (log_date, {col}, updated_at)
+            VALUES (%s, %s, NOW())
+            ON CONFLICT (log_date) DO UPDATE SET {col} = %s, updated_at = NOW()
+        """, (log_date, new_val, new_val))
+        conn.commit(); cursor.close(); conn.close()
+    else:
+        conn = _get_sqlite_conn()
+        conn.execute(f"""
+            INSERT INTO nbhm_practice_log (log_date, {col}, updated_at)
+            VALUES (?, ?, ?)
+            ON CONFLICT(log_date) DO UPDATE SET {col} = excluded.{col}, updated_at = excluded.updated_at
+        """, (log_date, new_val, now_ts))
+        conn.commit(); conn.close()
+
+    return get_nbhm_log(log_date)
 
 
 # ── Week Calculator ──────────────────────────────────────────────────────────────
@@ -399,6 +498,16 @@ def get_today_course_subtasks() -> dict:
     course_code = target["course_code"]
     course_name = target["course_name"]
     week_number = target["week_number"]
+
+    if course_code == "NBHM":
+        topic = NBHM_TOPICS.get(target["weekday"], "Core Topics")
+        log   = get_nbhm_log(target["date"])
+        items = [
+            {"title": f"Solve 5 NBHM-level problems — {topic}",          "type": "Practice", "completed": log["item_1"]},
+            {"title": "Review yesterday's mistakes / redo 1 weak problem", "type": "Review",  "completed": log["item_2"]},
+            {"title": f"Read/revise one theorem or proof — {topic}",     "type": "Study",     "completed": log["item_3"]},
+        ]
+        return {"course_name": course_name, "module_name": topic, "items": items, "source": "nbhm_log"}
 
     if course_code in ("DSA_LEETCODE", "MIND_OS"):
         if course_code == "DSA_LEETCODE":
@@ -605,25 +714,32 @@ def _run_audit_sqlite(today_str, weekday, week_number, now_ts, force):
     target = CADENCE_SCHEDULE[weekday]
     print(f"[Semester Audit] {today_str} | Week {week_number} | Target: {target['name']}")
 
-    row = conn.execute("""
-        SELECT COUNT(*),
-               SUM(CASE WHEN item_type IN ('Quiz') OR item_title LIKE '%Quiz%' THEN 1 ELSE 0 END),
-               SUM(CASE WHEN item_type IN ('Assignment') OR item_title LIKE '%Assignment%' THEN 1 ELSE 0 END)
-        FROM canvas_completed_items
-        WHERE date(completed_at) = ?
-          AND (course_name LIKE ? OR course_name LIKE ?)
-    """, (today_str, f"%{target['name']}%", f"%{target['code']}%")).fetchone()
+    if target["code"] == "NBHM":
+        # No Canvas course backs NBHM — the self-reported checklist IS the signal.
+        log = get_nbhm_log(today_str)
+        items_completed  = sum(1 for v in log.values() if v)
+        quizzes_done      = 0
+        assignments_done  = 0
+    else:
+        row = conn.execute("""
+            SELECT COUNT(*),
+                   SUM(CASE WHEN item_type IN ('Quiz') OR item_title LIKE '%Quiz%' THEN 1 ELSE 0 END),
+                   SUM(CASE WHEN item_type IN ('Assignment') OR item_title LIKE '%Assignment%' THEN 1 ELSE 0 END)
+            FROM canvas_completed_items
+            WHERE date(completed_at) = ?
+              AND (course_name LIKE ? OR course_name LIKE ?)
+        """, (today_str, f"%{target['name']}%", f"%{target['code']}%")).fetchone()
 
-    items_completed  = int(row[0] or 0)
-    quizzes_done     = int(row[1] or 0)
-    assignments_done = int(row[2] or 0)
+        items_completed  = int(row[0] or 0)
+        quizzes_done     = int(row[1] or 0)
+        assignments_done = int(row[2] or 0)
 
-    # Fallback: canvas_completed_items may have no rows for today (sync timing,
-    # items tracked under a different date, etc.) but live Canvas shows all
-    # subtasks completed — trust the live source in that case.
-    if items_completed == 0 and _check_live_canvas_subtasks_complete():
-        print(f"[Semester Audit] DB shows 0 items but live Canvas subtasks all done — crediting.")
-        items_completed = 1  # minimum to pass the audit
+        # Fallback: canvas_completed_items may have no rows for today (sync timing,
+        # items tracked under a different date, etc.) but live Canvas shows all
+        # subtasks completed — trust the live source in that case.
+        if items_completed == 0 and _check_live_canvas_subtasks_complete():
+            print(f"[Semester Audit] DB shows 0 items but live Canvas subtasks all done — crediting.")
+            items_completed = 1  # minimum to pass the audit
 
     status, xp_awarded = _apply_audit_result(
         items_completed, quizzes_done, assignments_done,
@@ -680,28 +796,35 @@ def _run_audit_neon(today_str, weekday, week_number, now_ts, force):
 
         target = CADENCE_SCHEDULE[weekday]
 
-        # Check pg_canvas_completed_items (Neon Canvas table)
-        try:
-            cursor.execute("""
-                SELECT COUNT(*),
-                       SUM(CASE WHEN item_type = 'Quiz' OR item_title ILIKE '%%Quiz%%' THEN 1 ELSE 0 END),
-                       SUM(CASE WHEN item_type = 'Assignment' OR item_title ILIKE '%%Assignment%%' THEN 1 ELSE 0 END)
-                FROM pg_canvas_completed_items
-                WHERE completed_at::date = %s::date
-                  AND (course_name ILIKE %s OR course_name ILIKE %s)
-            """, (today_str, f"%{target['name']}%", f"%{target['code']}%"))
-            row = cursor.fetchone()
-            items_completed  = int(row[0] or 0)
-            quizzes_done     = int(row[1] or 0)
-            assignments_done = int(row[2] or 0)
+        if target["code"] == "NBHM":
+            # No Canvas course backs NBHM — the self-reported checklist IS the signal.
+            log = get_nbhm_log(today_str)
+            items_completed  = sum(1 for v in log.values() if v)
+            quizzes_done     = 0
+            assignments_done = 0
+        else:
+            # Check pg_canvas_completed_items (Neon Canvas table)
+            try:
+                cursor.execute("""
+                    SELECT COUNT(*),
+                           SUM(CASE WHEN item_type = 'Quiz' OR item_title ILIKE '%%Quiz%%' THEN 1 ELSE 0 END),
+                           SUM(CASE WHEN item_type = 'Assignment' OR item_title ILIKE '%%Assignment%%' THEN 1 ELSE 0 END)
+                    FROM pg_canvas_completed_items
+                    WHERE completed_at::date = %s::date
+                      AND (course_name ILIKE %s OR course_name ILIKE %s)
+                """, (today_str, f"%{target['name']}%", f"%{target['code']}%"))
+                row = cursor.fetchone()
+                items_completed  = int(row[0] or 0)
+                quizzes_done     = int(row[1] or 0)
+                assignments_done = int(row[2] or 0)
 
-            # Fallback: live Canvas subtask check when DB has no matching rows
-            if items_completed == 0 and _check_live_canvas_subtasks_complete():
-                print(f"[Semester Audit Neon] DB shows 0 items but live Canvas subtasks all done — crediting.")
-                items_completed = 1
-        except Exception as e:
-            print(f"[Semester Audit Neon] Canvas items query failed (pg_canvas_completed_items may be empty or missing): {e}")
-            items_completed = quizzes_done = assignments_done = 0
+                # Fallback: live Canvas subtask check when DB has no matching rows
+                if items_completed == 0 and _check_live_canvas_subtasks_complete():
+                    print(f"[Semester Audit Neon] DB shows 0 items but live Canvas subtasks all done — crediting.")
+                    items_completed = 1
+            except Exception as e:
+                print(f"[Semester Audit Neon] Canvas items query failed (pg_canvas_completed_items may be empty or missing): {e}")
+                items_completed = quizzes_done = assignments_done = 0
 
         status, xp_awarded = _apply_audit_result(
             items_completed, quizzes_done, assignments_done,
@@ -896,12 +1019,14 @@ def _dashboard_sqlite(today, week_number, today_target):
     conn = _get_sqlite_conn()
     cursor = conn.cursor()
 
-    weekly_rows = conn.execute("""
+    _codes_ph = ",".join("?" * len(ACTIVE_COURSE_CODES))
+    weekly_rows = conn.execute(f"""
         SELECT course_code, course_name, week_number, videos_watched,
                quiz_done, assignment_done, status, completed_at
         FROM semester_weekly_progress
+        WHERE course_code IN ({_codes_ph})
         ORDER BY course_code, week_number
-    """).fetchall()
+    """, ACTIVE_COURSE_CODES).fetchall()
 
     progress_grid = {}
     for row in weekly_rows:
@@ -938,9 +1063,10 @@ def _dashboard_sqlite(today, week_number, today_target):
         "SELECT log_date, status, required_course_code FROM daily_academic_cadence WHERE log_date >= date('now', '-30 days') ORDER BY log_date ASC"
     ).fetchall()]
 
-    course_stats = [dict(r) for r in conn.execute(
-        "SELECT course_code, course_name, total_xp_earned, weeks_cleared, current_week, streak_weeks, last_activity_date FROM semester_course_stats"
-    ).fetchall()]
+    course_stats = [dict(r) for r in conn.execute(f"""
+        SELECT course_code, course_name, total_xp_earned, weeks_cleared, current_week, streak_weeks, last_activity_date
+        FROM semester_course_stats WHERE course_code IN ({_codes_ph})
+    """, ACTIVE_COURSE_CODES).fetchall()]
 
     summary_row = conn.execute("""
         SELECT
@@ -967,8 +1093,8 @@ def _dashboard_neon(today, week_number, today_target):
     cursor.execute("""
         SELECT course_code, course_name, week_number, videos_watched,
                quiz_done, assignment_done, status, completed_at
-        FROM semester_weekly_progress ORDER BY course_code, week_number
-    """)
+        FROM semester_weekly_progress WHERE course_code = ANY(%s) ORDER BY course_code, week_number
+    """, (list(ACTIVE_COURSE_CODES),))
     weekly_rows = cursor.fetchall() or []
     progress_grid = {}
     for row in weekly_rows:
@@ -1024,8 +1150,8 @@ def _dashboard_neon(today, week_number, today_target):
     cursor.execute("""
         SELECT course_code, course_name, total_xp_earned, weeks_cleared,
                current_week, streak_weeks, last_activity_date
-        FROM semester_course_stats
-    """)
+        FROM semester_course_stats WHERE course_code = ANY(%s)
+    """, (list(ACTIVE_COURSE_CODES),))
     course_stats = [dict(r) for r in (cursor.fetchall() or [])]
 
     cursor.execute("""
