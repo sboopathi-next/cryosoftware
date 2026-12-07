@@ -923,6 +923,7 @@
   }
 
   window.closeModal = closeModal;
+  window.openModal = openModal;
 
   async function openEnergyLedgerModal() {
     openModal('energy-ledger-modal');
