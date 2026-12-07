@@ -30,6 +30,20 @@ body, .app { height: 100vh; overflow: hidden; }
 .report-table td { padding: 9px 12px; border-bottom: 1px solid rgba(30,35,64,0.6); color: var(--text2); }
 .report-table tr:hover td { background: var(--bg-hover); }
 .teach-header { padding: 20px 28px 0; flex-shrink: 0; display: flex; align-items: flex-start; justify-content: space-between; }
+
+/* Mobile: the shared style.css forces .main's padding back to 14px/12px via
+   !important (it doesn't know this page already gives .app the outer gap),
+   stacking with .app's own padding and leaving way too much dead space
+   before content starts. Reclaim it here, and shrink the desktop-sized
+   24-28px gutters so the page doesn't feel cramped+empty at the same time. */
+@media (max-width: 768px) {
+  .main { padding: 0 !important; }
+  .teach-header { padding: 14px 14px 0 !important; }
+  .teach-tabs { padding: 10px 14px 0 !important; }
+  .teach-pane { padding: 14px !important; }
+  .log-form { padding: 16px !important; max-width: 100% !important; }
+  .stat-row { grid-template-columns: repeat(2, 1fr) !important; }
+}
 </style>
 </head>
 <body>

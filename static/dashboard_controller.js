@@ -300,6 +300,11 @@
     if ($('xp-val')) $('xp-val').textContent = data.xp || 0;
     if ($('xp-max')) $('xp-max').textContent = `/ ${data.xp_required || 2000}`;
 
+    // Mirrored copies inside the Bio-Telemetry Stats Report modal
+    if ($('rep-level-val')) $('rep-level-val').textContent = data.level || 7;
+    if ($('rep-xp-val')) $('rep-xp-val').textContent = `${data.xp || 0} / ${data.xp_required || 2000} XP`;
+    if ($('rep-streak-val')) $('rep-streak-val').textContent = `${data.streak_days || 0} day streak`;
+
     if ($('xp-progress-bar') && data.xp_required) {
       const pct = Math.min(100, Math.max(0, (data.xp / data.xp_required) * 100));
       $('xp-progress-bar').style.width = `${pct.toFixed(1)}%`;
